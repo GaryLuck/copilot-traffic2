@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Highway Discrete Event Traffic Simulator</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap');
+
+    :root {
+      --bg-1: #f7f5ef;
+      --bg-2: #e9e4d5;
+      --panel: #fefcf6;
+      --ink: #1f2a2c;
+      --muted: #566063;
+      --accent: #1f8f6a;
+      --accent-2: #d97a2b;
+      --lane: #3b4346;
+      --lane-mark: #e4dbb6;
+      --danger: #b23a2b;
+      --shadow: rgba(23, 32, 35, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: 'Space Grotesk', sans-serif;
+      background:
+        radial-gradient(circle at 12% 18%, rgba(31, 143, 106, 0.2), transparent 26%),
+        radial-gradient(circle at 88% 12%, rgba(217, 122, 43, 0.17), transparent 30%),
+        linear-gradient(135deg, var(--bg-1), var(--bg-2));
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .wrap {
+      width: min(1180px, 96vw);
+      margin: 24px auto 36px;
+      display: grid;
+      gap: 16px;
+      grid-template-columns: 360px 1fr;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid rgba(31, 42, 44, 0.12);
+      border-radius: 16px;
+      box-shadow: 0 10px 26px var(--shadow);
+      backdrop-filter: blur(2px);
+    }
+
+    .controls {
+      padding: 16px;
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.26rem;
+      line-height: 1.2;
+      letter-spacing: 0.02em;
+    }
+
+    .sub {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    label {
+      display: grid;
+      gap: 4px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    input,
+    select,
+    button {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid rgba(31, 42, 44, 0.2);
+      background: #fffdfa;
+      color: var(--ink);
+      padding: 8px 9px;
+    }
+
+    input:focus,
+    select:focus,
+    button:focus-visible {
+      outline: 2px solid rgba(31, 143, 106, 0.4);
+      outline-offset: 1px;
+    }
+
+    .btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button {
+      cursor: pointer;
+      transition: transform 140ms ease, box-shadow 140ms ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 5px 14px rgba(31, 42, 44, 0.17);
+    }
+
+    .primary {
+      background: linear-gradient(120deg, var(--accent), #34a67f);
+      color: #f8fffd;
+      border-color: rgba(14, 90, 65, 0.4);
+      font-weight: 600;
+    }
+
+    .warn {
+      background: linear-gradient(120deg, #d3612a, #da8950);
+      color: #fff;
+      border-color: rgba(97, 43, 21, 0.35);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .stat {
+      padding: 9px;
+      border-radius: 10px;
+      border: 1px solid rgba(31, 42, 44, 0.14);
+      background: #fff;
+    }
+
+    .stat b {
+      display: block;
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+
+    .stat span {
+      font-size: 1rem;
+      font-weight: 700;
+      font-family: 'IBM Plex Mono', monospace;
+    }
+
+    .sim {
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+
+    canvas {
+      width: 100%;
+      height: min(66vh, 620px);
+      border-radius: 14px;
+      border: 1px solid rgba(31, 42, 44, 0.15);
+      background: #2f373a;
+    }
+
+    .legend {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .legend i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    .fade-in {
+      animation: rise 400ms ease-out both;
+    }
+
+    @keyframes rise {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (max-width: 960px) {
+      .wrap {
+        grid-template-columns: 1fr;
+      }
+
+      .controls {
+        order: 2;
+      }
+
+      .sim {
+        order: 1;
+      }
+
+      canvas {
+        height: 54vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap fade-in">
+    <section class="panel controls">
+      <h1>Highway Discrete Event Simulator</h1>
+      <p class="sub">Single-file browser simulation with seeded runs and event-driven traffic dynamics.</p>
+
+      <div class="grid">
+        <label>Arrival Rate (veh/hr)
+          <input id="arrivalRate" type="number" min="60" max="8000" step="10" value="1800" />
+        </label>
+        <label>Lanes
+          <input id="laneCount" type="number" min="1" max="6" step="1" value="3" />
+        </label>
+        <label>Segment Length (km)
+          <input id="segmentKm" type="number" min="0.5" max="20" step="0.1" value="5" />
+        </label>
+        <label>Speed Limit (km/h)
+          <input id="speedLimit" type="number" min="40" max="180" step="1" value="110" />
+        </label>
+        <label>Aggressiveness (0-1)
+          <input id="aggression" type="number" min="0" max="1" step="0.05" value="0.45" />
+        </label>
+        <label>Sim Speed (x realtime)
+          <input id="simRate" type="number" min="1" max="1200" step="1" value="120" />
+        </label>
+        <label>Duration (minutes)
+          <input id="durationMin" type="number" min="1" max="480" step="1" value="60" />
+        </label>
+        <label>Seed
+          <input id="seed" type="number" min="1" max="2147483646" step="1" value="20260406" />
+        </label>
+      </div>
+
+      <label>Preset
+        <select id="preset">
+          <option value="custom">Custom</option>
+          <option value="light">Light Flow</option>
+          <option value="balanced">Balanced</option>
+          <option value="rush">Rush Hour</option>
+        </select>
+      </label>
+
+      <div class="btns">
+        <button class="primary" id="startBtn">Start</button>
+        <button id="pauseBtn">Pause</button>
+        <button class="warn" id="resetBtn">Reset</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><b>Status</b><span id="statusText">Idle</span></div>
+        <div class="stat"><b>Sim Time</b><span id="simTimeText">0.0 s</span></div>
+        <div class="stat"><b>Active Vehicles</b><span id="activeText">0</span></div>
+        <div class="stat"><b>Throughput</b><span id="throughputText">0 veh/hr</span></div>
+        <div class="stat"><b>Avg Speed</b><span id="avgSpeedText">0 km/h</span></div>
+        <div class="stat"><b>Mean Travel Time</b><span id="travelText">0 s</span></div>
+        <div class="stat"><b>Congestion Index</b><span id="congestionText">0.00</span></div>
+        <div class="stat"><b>Processed Events</b><span id="eventsText">0</span></div>
+      </div>
+
+      <p class="sub" id="laneDensityText">Lane density: n/a</p>
+    </section>
+
+    <section class="panel sim">
+      <canvas id="simCanvas" width="980" height="620" aria-label="Traffic simulation visualization"></canvas>
+      <div class="legend">
+        <span><i style="background:#8ed17d"></i>Fast vehicle</span>
+        <span><i style="background:#f6d464"></i>Medium</span>
+        <span><i style="background:#e4695d"></i>Slow / constrained</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      class MinHeap {
+        constructor() {
+          this.arr = [];
+        }
+
+        size() {
+          return this.arr.length;
+        }
+
+        peek() {
+          return this.arr[0] || null;
+        }
+
+        push(item) {
+          this.arr.push(item);
+          this.bubbleUp(this.arr.length - 1);
+        }
+
+        pop() {
+          if (this.arr.length === 0) {
+            return null;
+          }
+          const top = this.arr[0];
+          const end = this.arr.pop();
+          if (this.arr.length > 0) {
+            this.arr[0] = end;
+            this.bubbleDown(0);
+          }
+          return top;
+        }
+
+        bubbleUp(idx) {
+          while (idx > 0) {
+            const p = Math.floor((idx - 1) / 2);
+            if (this.arr[p].time <= this.arr[idx].time) {
+              break;
+            }
+            [this.arr[p], this.arr[idx]] = [this.arr[idx], this.arr[p]];
+            idx = p;
+          }
+        }
+
+        bubbleDown(idx) {
+          const n = this.arr.length;
+          while (true) {
+            let left = idx * 2 + 1;
+            let right = left + 1;
+            let smallest = idx;
+            if (left < n && this.arr[left].time < this.arr[smallest].time) {
+              smallest = left;
+            }
+            if (right < n && this.arr[right].time < this.arr[smallest].time) {
+              smallest = right;
+            }
+            if (smallest === idx) {
+              break;
+            }
+            [this.arr[idx], this.arr[smallest]] = [this.arr[smallest], this.arr[idx]];
+            idx = smallest;
+          }
+        }
+      }
+
+      class RNG {
+        constructor(seed) {
+          this.seed = seed % 2147483647;
+          if (this.seed <= 0) {
+            this.seed += 2147483646;
+          }
+        }
+
+        next() {
+          this.seed = (this.seed * 16807) % 2147483647;
+          return this.seed;
+        }
+
+        random() {
+          return (this.next() - 1) / 2147483646;
+        }
+
+        uniform(min, max) {
+          return min + (max - min) * this.random();
+        }
+
+        exp(ratePerSec) {
+          const u = Math.max(1e-12, 1 - this.random());
+          return -Math.log(u) / ratePerSec;
+        }
+      }
+
+      const EL = {
+        arrivalRate: document.getElementById('arrivalRate'),
+        laneCount: document.getElementById('laneCount'),
+        segmentKm: document.getElementById('segmentKm'),
+        speedLimit: document.getElementById('speedLimit'),
+        aggression: document.getElementById('aggression'),
+        simRate: document.getElementById('simRate'),
+        durationMin: document.getElementById('durationMin'),
+        seed: document.getElementById('seed'),
+        preset: document.getElementById('preset'),
+        startBtn: document.getElementById('startBtn'),
+        pauseBtn: document.getElementById('pauseBtn'),
+        resetBtn: document.getElementById('resetBtn'),
+        statusText: document.getElementById('statusText'),
+        simTimeText: document.getElementById('simTimeText'),
+        activeText: document.getElementById('activeText'),
+        throughputText: document.getElementById('throughputText'),
+        avgSpeedText: document.getElementById('avgSpeedText'),
+        travelText: document.getElementById('travelText'),
+        congestionText: document.getElementById('congestionText'),
+        eventsText: document.getElementById('eventsText'),
+        laneDensityText: document.getElementById('laneDensityText'),
+        canvas: document.getElementById('simCanvas')
+      };
+
+      const ctx = EL.canvas.getContext('2d');
+
+      let sim = null;
+      let rafId = 0;
+      let wallPrev = 0;
+
+      const presets = {
+        light: { arrivalRate: 900, laneCount: 3, speedLimit: 115, aggression: 0.3 },
+        balanced: { arrivalRate: 1800, laneCount: 3, speedLimit: 110, aggression: 0.45 },
+        rush: { arrivalRate: 3200, laneCount: 4, speedLimit: 95, aggression: 0.62 }
+      };
+
+      function readParams() {
+        const p = {
+          arrivalRate: clampNum(EL.arrivalRate.value, 60, 8000, 1800),
+          laneCount: Math.round(clampNum(EL.laneCount.value, 1, 6, 3)),
+          segmentKm: clampNum(EL.segmentKm.value, 0.5, 20, 5),
+          speedLimit: clampNum(EL.speedLimit.value, 40, 180, 110),
+          aggression: clampNum(EL.aggression.value, 0, 1, 0.45),
+          simRate: clampNum(EL.simRate.value, 1, 1200, 120),
+          durationMin: clampNum(EL.durationMin.value, 1, 480, 60),
+          seed: Math.floor(clampNum(EL.seed.value, 1, 2147483646, 20260406))
+        };
+
+        EL.arrivalRate.value = p.arrivalRate;
+        EL.laneCount.value = p.laneCount;
+        EL.segmentKm.value = p.segmentKm;
+        EL.speedLimit.value = p.speedLimit;
+        EL.aggression.value = p.aggression;
+        EL.simRate.value = p.simRate;
+        EL.durationMin.value = p.durationMin;
+        EL.seed.value = p.seed;
+        return p;
+      }
+
+      function clampNum(v, lo, hi, fallback) {
+        const n = Number(v);
+        if (!Number.isFinite(n)) {
+          return fallback;
+        }
+        return Math.max(lo, Math.min(hi, n));
+      }
+
+      function createSim(params) {
+        const rng = new RNG(params.seed);
+        const simState = {
+          params,
+          rng,
+          time: 0,
+          lastMoveTime: 0,
+          idCounter: 1,
+          vehicles: new Map(),
+          queue: new MinHeap(),
+          running: false,
+          completed: 0,
+          totalTravelTime: 0,
+          processedEvents: 0,
+          laneChangeCount: 0,
+          status: 'Idle'
+        };
+
+        scheduleEvent(simState, 0, 'arrival', {});
+        scheduleEvent(simState, params.durationMin * 60, 'end_run', {});
+        return simState;
+      }
+
+      function scheduleEvent(s, time, type, payload) {
+        s.queue.push({ time, type, payload });
+      }
+
+      function runUntil(s, targetSimTime) {
+        targetSimTime = Math.max(targetSimTime, s.time);
+        while (s.queue.size() > 0) {
+          const next = s.queue.peek();
+          if (!next || next.time > targetSimTime) {
+            break;
+          }
+          advanceAllVehicles(s, next.time);
+          s.queue.pop();
+          s.time = next.time;
+          s.processedEvents += 1;
+          handleEvent(s, next);
+        }
+        advanceAllVehicles(s, targetSimTime);
+        s.time = targetSimTime;
+      }
+
+      function advanceAllVehicles(s, tNext) {
+        const dt = tNext - s.lastMoveTime;
+        if (dt <= 0) {
+          return;
+        }
+        for (const v of s.vehicles.values()) {
+          v.position += v.speed * dt;
+          if (v.position < 0) {
+            v.position = 0;
+          }
+        }
+        s.lastMoveTime = tNext;
+      }
+
+      function handleEvent(s, ev) {
+        const p = s.params;
+        if (ev.type === 'arrival') {
+          if (s.time <= p.durationMin * 60 + 1) {
+            spawnVehicle(s);
+            const rateSec = p.arrivalRate / 3600;
+            const dt = s.rng.exp(Math.max(1e-6, rateSec));
+            scheduleEvent(s, s.time + dt, 'arrival', {});
+          }
+          return;
+        }
+
+        if (ev.type === 'decision') {
+          const v = s.vehicles.get(ev.payload.vehicleId);
+          if (!v) {
+            return;
+          }
+          processDecision(s, v);
+          const nextIn = 1.5 + s.rng.uniform(0.2, 2.8);
+          scheduleEvent(s, s.time + nextIn, 'decision', { vehicleId: v.id });
+          return;
+        }
+
+        if (ev.type === 'end_run') {
+          s.running = false;
+          s.status = 'Completed';
+          return;
+        }
+      }
+
+      function spawnVehicle(s) {
+        const p = s.params;
+        const lane = Math.floor(s.rng.uniform(0, p.laneCount));
+        const speedLimitMs = p.speedLimit / 3.6;
+        const desiredSpeed = speedLimitMs * (0.72 + 0.45 * s.rng.random());
+        const v = {
+          id: s.idCounter++,
+          lane,
+          position: 0,
+          speed: Math.min(desiredSpeed * 0.85, speedLimitMs),
+          desiredSpeed,
+          length: 4.6 + s.rng.uniform(0, 2.2),
+          enteredAt: s.time,
+          aggression: Math.max(0, Math.min(1, p.aggression + s.rng.uniform(-0.2, 0.2)))
+        };
+        s.vehicles.set(v.id, v);
+        scheduleEvent(s, s.time + s.rng.uniform(0.5, 2.4), 'decision', { vehicleId: v.id });
+      }
+
+      function processDecision(s, v) {
+        const p = s.params;
+        const segLenM = p.segmentKm * 1000;
+        if (v.position >= segLenM) {
+          completeVehicle(s, v.id);
+          return;
+        }
+
+        const currentGap = gapAheadInLane(s, v.lane, v.position, v.id);
+        const safeGap = 7 + v.speed * 1.15;
+        const speedLimitMs = p.speedLimit / 3.6;
+
+        let targetSpeed;
+        if (currentGap < safeGap) {
+          const pressure = Math.max(0.1, currentGap / safeGap);
+          targetSpeed = Math.max(2.5, Math.min(v.desiredSpeed, v.speed * pressure));
+        } else {
+          targetSpeed = Math.min(v.desiredSpeed, speedLimitMs);
+        }
+
+        if (currentGap < safeGap * (0.95 - 0.45 * v.aggression)) {
+          const candidates = [v.lane - 1, v.lane + 1]
+            .filter((ln) => ln >= 0 && ln < p.laneCount)
+            .sort(() => s.rng.random() - 0.5);
+          for (const ln of candidates) {
+            if (isLaneChangeSafe(s, v, ln)) {
+              v.lane = ln;
+              s.laneChangeCount += 1;
+              break;
+            }
+          }
+        }
+
+        const accel = 0.8 + 1.8 * v.aggression;
+        const decel = 1.4 + 2.6 * (1 - v.aggression);
+        if (targetSpeed > v.speed) {
+          v.speed = Math.min(targetSpeed, v.speed + accel);
+        } else {
+          v.speed = Math.max(targetSpeed, v.speed - decel);
+        }
+
+        if (v.position >= segLenM) {
+          completeVehicle(s, v.id);
+        }
+      }
+
+      function completeVehicle(s, id) {
+        const v = s.vehicles.get(id);
+        if (!v) {
+          return;
+        }
+        s.vehicles.delete(id);
+        s.completed += 1;
+        s.totalTravelTime += (s.time - v.enteredAt);
+      }
+
+      function gapAheadInLane(s, lane, position, selfId) {
+        let minGap = Number.POSITIVE_INFINITY;
+        for (const other of s.vehicles.values()) {
+          if (other.id === selfId || other.lane !== lane) {
+            continue;
+          }
+          if (other.position > position) {
+            minGap = Math.min(minGap, other.position - position - other.length);
+          }
+        }
+        return Number.isFinite(minGap) ? Math.max(0, minGap) : 1e9;
+      }
+
+      function gapBehindInLane(s, lane, position, selfId) {
+        let minGap = Number.POSITIVE_INFINITY;
+        for (const other of s.vehicles.values()) {
+          if (other.id === selfId || other.lane !== lane) {
+            continue;
+          }
+          if (other.position < position) {
+            minGap = Math.min(minGap, position - other.position - other.length);
+          }
+        }
+        return Number.isFinite(minGap) ? Math.max(0, minGap) : 1e9;
+      }
+
+      function isLaneChangeSafe(s, v, targetLane) {
+        const ahead = gapAheadInLane(s, targetLane, v.position, v.id);
+        const behind = gapBehindInLane(s, targetLane, v.position, v.id);
+        const frontNeed = 8 + v.speed * 1.05;
+        const backNeed = 6 + v.speed * 0.7;
+        return ahead > frontNeed && behind > backNeed;
+      }
+
+      function draw() {
+        if (!sim) {
+          return;
+        }
+
+        const { laneCount, segmentKm, speedLimit } = sim.params;
+        const cw = EL.canvas.width;
+        const ch = EL.canvas.height;
+
+        ctx.clearRect(0, 0, cw, ch);
+
+        const pad = 18;
+        const roadX = pad;
+        const roadY = pad;
+        const roadW = cw - pad * 2;
+        const roadH = ch - pad * 2;
+
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--lane').trim();
+        ctx.fillRect(roadX, roadY, roadW, roadH);
+
+        const laneH = roadH / laneCount;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 10]);
+        ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--lane-mark').trim();
+        for (let i = 1; i < laneCount; i++) {
+          const y = roadY + i * laneH;
+          ctx.beginPath();
+          ctx.moveTo(roadX, y);
+          ctx.lineTo(roadX + roadW, y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        const segM = segmentKm * 1000;
+        for (const v of sim.vehicles.values()) {
+          const x = roadX + (v.position / segM) * roadW;
+          const y = roadY + v.lane * laneH + laneH * 0.5;
+          const ratio = Math.max(0, Math.min(1, v.speed / (speedLimit / 3.6)));
+          const color = ratio > 0.8 ? '#8ed17d' : ratio > 0.55 ? '#f6d464' : '#e4695d';
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.ellipse(x, y, 7.5, 4.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const grad = ctx.createLinearGradient(0, 0, 0, roadH);
+        grad.addColorStop(0, 'rgba(244, 250, 252, 0.10)');
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0.20)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(roadX, roadY, roadW, roadH);
+      }
+
+      function updateMetrics() {
+        if (!sim) {
+          return;
+        }
+        const elapsedH = Math.max(1 / 3600, sim.time / 3600);
+        const throughput = sim.completed / elapsedH;
+
+        let speedSum = 0;
+        for (const v of sim.vehicles.values()) {
+          speedSum += v.speed;
+        }
+        const avgSpeedMs = sim.vehicles.size > 0 ? speedSum / sim.vehicles.size : 0;
+        const avgSpeedKmh = avgSpeedMs * 3.6;
+        const meanTravel = sim.completed > 0 ? sim.totalTravelTime / sim.completed : 0;
+
+        const laneDens = new Array(sim.params.laneCount).fill(0);
+        for (const v of sim.vehicles.values()) {
+          laneDens[v.lane] += 1;
+        }
+        const perKm = laneDens.map((n) => n / sim.params.segmentKm);
+        const meanDensity = perKm.reduce((a, b) => a + b, 0) / perKm.length;
+        const congestion = Math.min(2.5, meanDensity / 30 + Math.max(0, (sim.params.speedLimit - avgSpeedKmh) / sim.params.speedLimit));
+
+        EL.statusText.textContent = sim.status;
+        EL.simTimeText.textContent = sim.time.toFixed(1) + ' s';
+        EL.activeText.textContent = String(sim.vehicles.size);
+        EL.throughputText.textContent = throughput.toFixed(0) + ' veh/hr';
+        EL.avgSpeedText.textContent = avgSpeedKmh.toFixed(1) + ' km/h';
+        EL.travelText.textContent = meanTravel.toFixed(1) + ' s';
+        EL.congestionText.textContent = congestion.toFixed(2);
+        EL.eventsText.textContent = String(sim.processedEvents);
+        EL.laneDensityText.textContent = 'Lane density (veh/km/lane): ' + perKm.map((n, i) => 'L' + (i + 1) + '=' + n.toFixed(1)).join('  |  ');
+      }
+
+      function tick(wallNow) {
+        if (!sim || !sim.running) {
+          draw();
+          updateMetrics();
+          return;
+        }
+
+        if (!wallPrev) {
+          wallPrev = wallNow;
+        }
+        const dtWall = (wallNow - wallPrev) / 1000;
+        wallPrev = wallNow;
+
+        const cappedWall = Math.min(dtWall, 0.16);
+        const target = sim.time + cappedWall * sim.params.simRate;
+        runUntil(sim, target);
+
+        if (sim.running && sim.time >= sim.params.durationMin * 60) {
+          sim.running = false;
+          sim.status = 'Completed';
+        }
+
+        draw();
+        updateMetrics();
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function start() {
+        if (!sim) {
+          sim = createSim(readParams());
+        }
+        if (!sim.running) {
+          sim.running = true;
+          sim.status = 'Running';
+          wallPrev = 0;
+          cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      function pause() {
+        if (!sim) {
+          return;
+        }
+        sim.running = false;
+        sim.status = 'Paused';
+        cancelAnimationFrame(rafId);
+        draw();
+        updateMetrics();
+      }
+
+      function reset() {
+        cancelAnimationFrame(rafId);
+        sim = createSim(readParams());
+        sim.running = false;
+        sim.status = 'Ready';
+        draw();
+        updateMetrics();
+      }
+
+      function applyPreset(name) {
+        if (!(name in presets)) {
+          return;
+        }
+        const p = presets[name];
+        EL.arrivalRate.value = p.arrivalRate;
+        EL.laneCount.value = p.laneCount;
+        EL.speedLimit.value = p.speedLimit;
+        EL.aggression.value = p.aggression;
+      }
+
+      EL.startBtn.addEventListener('click', start);
+      EL.pauseBtn.addEventListener('click', pause);
+      EL.resetBtn.addEventListener('click', reset);
+      EL.preset.addEventListener('change', function () {
+        applyPreset(EL.preset.value);
+      });
+
+      ['arrivalRate', 'laneCount', 'segmentKm', 'speedLimit', 'aggression', 'simRate', 'durationMin', 'seed']
+        .forEach((id) => {
+          EL[id].addEventListener('change', function () {
+            if (EL.preset.value !== 'custom') {
+              EL.preset.value = 'custom';
+            }
+          });
+        });
+
+      window.addEventListener('resize', function () {
+        const displayW = EL.canvas.clientWidth;
+        const displayH = EL.canvas.clientHeight;
+        if (Math.abs(displayW - EL.canvas.width) > 2 || Math.abs(displayH - EL.canvas.height) > 2) {
+          EL.canvas.width = Math.floor(displayW);
+          EL.canvas.height = Math.floor(displayH);
+          draw();
+        }
+      });
+
+      reset();
+    })();
+  </script>
+</body>
+</html>
